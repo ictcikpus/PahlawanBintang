@@ -1,11 +1,12 @@
-const CACHE_NAME = 'pahlawan-bintang-v24.0.0';
-const CACHE_VERSION = '24.0.0';
+const CACHE_NAME = 'pahlawan-bintang-v25.0.0';
+const CACHE_VERSION = '25.0.0';
 const CORE_FILES = [
   './',
   './index.html',
-  './style.css?v=24.0.0',
-  './game.js?v=24.0.0',
-  './multiplayer.js?v=24.0',
+  './style.css?v=25.0.0',
+  './game.js?v=25.0.0',
+  './multiplayer.js?v=25.0.0',
+  './visuals.js?v=25.0.0',
   './achievements.json',
   './levels.json',
   './manifest.json'
@@ -30,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = req.url;
   if (url.includes('firebase') || url.includes('gstatic.com') || url.includes('googleapis.com') || url.includes('firebaseio.com') || url.includes('metered.ca') || url.startsWith('chrome-extension')) return;
-  if (!url.startsWith(self.location.origin) && !url.startsWith('http')) return;
+  if (new URL(url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(req).then((res) => {
       if (res && res.status === 200 && res.type === 'basic') {

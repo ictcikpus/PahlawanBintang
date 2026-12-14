@@ -1076,6 +1076,9 @@ let mpRole = null;
 let mpRemoteName = '';
 let mpRemoteX = 0;
 let mpRemoteTargetX = 0;
+let mpGuestAuthorityX = null;
+let mpEntitySequence = 0;
+function mpEntityId(o) { return o._mpNetId || (o._mpNetId = ++mpEntitySequence); }
 let mpRemoteAlive = true;
 let mpRemoteScore = 0;
 let mpRemoteCombo = 1;
@@ -1088,6 +1091,7 @@ let mpGuestX = 0, mpGuestTargetX = 0, mpGuestHP = 3, mpGuestScore = 0, mpGuestCo
 
 let mpRemoteMonsters = [];
 let mpRemoteBullets = [];
+let mpRemoteEnemyBullets = [];
 let mpRemoteHostHP = 3;
 let mpRemoteHostScore = 0;
 
@@ -1201,7 +1205,7 @@ window.addEventListener('load', async () => {
 
   try { await loadGameData(); } catch (e) { levelsData = generate30Levels(); }
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=24.0.0').catch(err => console.log('SW Fail:', err));
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js?v=25.0.0').catch(err => console.log('SW Fail:', err));
 
 setTimeout(() => {
   // Kalau pemain BARU → biarkan modal first-time yang handle
@@ -1445,11 +1449,11 @@ function triggerScreenFlash(intensity) {
   screenFlash = Math.min(1, (intensity || 0.5));
   const fl = document.getElementById('screen-flash-overlay');
   if (fl) { fl.style.opacity = String(screenFlash); setTimeout(() => { if (fl) fl.style.opacity = '0'; }, 80); }
-  if (mpActive && mpRole === 'host') mpEffectQueue.push({ type: 'flash', intensity, t: Date.now() });
+  if (mpActive && mpRole === 'host' && mpEffectQueue.length<48) mpEffectQueue.push({ type: 'flash', intensity, t: Date.now() });
 }
 function triggerHitStop(frames) {
   hitStopFrames = Math.max(hitStopFrames, frames || 3);
-  if (mpActive && mpRole === 'host') mpEffectQueue.push({ type: 'hitstop', frames, t: Date.now() });
+  if (mpActive && mpRole === 'host' && mpEffectQueue.length<48) mpEffectQueue.push({ type: 'hitstop', frames, t: Date.now() });
 }
 
 // =============================================================
@@ -1563,7 +1567,7 @@ function respawnFromSpectator() {
   window._mpBothDeadSince = undefined; // reset timer both-dead
 
   if (mpRole === 'guest') {
-    mpGuestInput.respawn = true;
+    MP.sendAction('respawn');
   } else {
     // Host: posisikan ulang di kiri, sedikit gerakan masuk
     playerX = VIRTUAL_WIDTH * 0.15; playerTargetX = VIRTUAL_WIDTH * 0.25;
@@ -2054,7 +2058,7 @@ function setupEventListeners() {
     try { requestFullscreenAndLandscape(); } catch (err) {}
     if (gameMode === 'endless') { startEndless(); return; }
     if (gameMode === 'daily') { startDaily(); return; }
-    if (gameMode === 'coop') { goToMainMenu(); return; }
+    if (gameMode === 'coop' || (gameMode === 'coop_raid' && !raidState.active)) { goToMainMenu(); return; }
     lives = 3 + upgradeLife; playerHitPoints = PLAYER_MAX_HIT_POINTS; playerHitFlash = 0; reviveUsedThisRun = false;
     updateLivesDisplay(); startCurrentLevel();
   };
@@ -2184,7 +2188,7 @@ function setupEventListeners() {
   const bMPCopy = $('btn-mp-copy-code');
   if (bMPCopy) bMPCopy.onclick = () => {
     const code = MP && MP.roomCode ? MP.roomCode : ''; if (!code) return;
-    try { navigator.clipboard.writeText(code); bMPCopy.style.color = '#39ff14'; setTimeout(() => bMPCopy.style.color = '', 600); } catch(e) {}
+    navigator.clipboard?.writeText(code).then(()=>mpSetStatus('mp-connect-status','Kode disalin. Bagikan kepada teman.','success')).catch(()=>mpSetStatus('mp-connect-status','Salin kode secara manual: '+code,'info')); if(!navigator.clipboard)mpSetStatus('mp-connect-status','Salin kode secara manual: '+code,'info');
   };
   const bMPStart = $('btn-mp-start-game'); if (bMPStart) bMPStart.onclick = () => mpStartGame();
   const bMPLeave = $('btn-mp-leave'); if (bMPLeave) bMPLeave.onclick = () => mpLeaveRoom();
@@ -2266,7 +2270,7 @@ function buyUpgrade(type) {
 function pauseGame() {
   if (!isGameRunning || mpSpectatorMode) return;
   if (mpActive && mpRole === 'guest') {
-    mpGuestInput.pause = true;
+    MP.sendAction('pause');
     mpPauseState = 'paused-local';
     // Toast feedback supaya user tahu pause sudah dikirim ke host
     const t = document.createElement('div');
@@ -2283,7 +2287,7 @@ function pauseGame() {
   if (p) { p.style.pointerEvents = 'auto'; p.classList.remove('hidden'); }
 }
 function resumeGame() {
-  if (mpActive && mpRole === 'guest') { mpGuestInput.resume = true; mpPauseState = 'none'; return; }
+  if (mpActive && mpRole === 'guest') { MP.sendAction('resume'); return; }
   isGamePaused = false; mpPauseState = 'none'; sounds.startBGM();
   const p = document.getElementById('modal-pause'); if (p) p.classList.add('hidden');
   requestAnimationFrame(gameLoop);
@@ -2291,13 +2295,14 @@ function resumeGame() {
 function showRemotePauseOverlay() {
   const p = document.getElementById('modal-pause'); if (!p) return;
   const title = p.querySelector('h2, .modal-title');
-  if (title) title.innerText = 'PARTNER PAUSED';
-  p.style.pointerEvents = 'none'; p.classList.remove('hidden');
-  p.querySelectorAll('button').forEach(b => { if (b.id !== 'btn-pause-leaderboard' && b.id !== 'btn-pause-change-hero') b.style.display = 'none'; });
+  if (title) title.innerText = 'MISI DIJEDA';
+  p.style.pointerEvents = 'auto'; p.classList.remove('hidden');
+  p.querySelectorAll('button').forEach(b => { if (b.id !== 'btn-resume-game' && b.id !== 'btn-pause-main-menu') b.style.display = 'none'; });
 }
 function hideRemotePauseOverlay() {
   const p = document.getElementById('modal-pause'); if (!p) return;
   p.style.pointerEvents = 'auto'; p.classList.add('hidden');
+  const title=p.querySelector('h2'); if(title)title.textContent='GAME PAUSED';
   p.querySelectorAll('button').forEach(b => { b.style.display = ''; });
 }
 function requestFullscreenAndLandscape() {
@@ -2570,7 +2575,7 @@ function showComboBoostIndicator(text) {
 // 30. SPAWN LOOP
 // =============================================================
 function spawnMonsterLoop(token) {
-  if (gameMode === 'coop' && mpActive && mpRole !== 'host') return;
+  if (mpActive && mpRole !== 'host') return;
   if (token !== undefined && token !== spawnLoopToken) return;
   if (isGameRunning && !isGamePaused && !isFrozen) {
     let levelConfig;
@@ -2627,12 +2632,13 @@ function spawnMonsterLoop(token) {
       levelConfig = Object.assign({}, levelConfig, { speed: (levelConfig.speed || 1) * S });
     }
 
+    if(gameMode==='coop' && levelConfig && levelKills>=Math.ceil(levelConfig.targetKills*1.5))levelConfig=null;
     if (levelConfig) {
       const algo = levelConfig.algorithm;
       const typeList = levelConfig.types || ['jelly'];
       const isBossAlgo = algo.startsWith('boss_');
 
-      if (isBossAlgo && bossPhase === 'minions') {
+      if (isBossAlgo && bossPhase === 'minions' && !(gameMode==='coop_raid' && levelKills>=30)) {
         const minionTypes = ['jelly', 'triangle', 'worm', 'cloud'];
         const type = minionTypes[Math.floor(Math.random() * minionTypes.length)];
         monsters.push({
@@ -2654,12 +2660,13 @@ function spawnMonsterLoop(token) {
       }
 
       if (isBossAlgo) {
-        if (bossPhase === 'boss' && monsters.length === 0) {
+        if (bossPhase === 'boss' && monsters.length === 0 && (gameMode!=='coop_raid'||Date.now()>=nextBossSpawnTime)) {
           triggerBossSiren();
           const bossNum = parseInt(algo.replace('boss_','')) || 5;
           let hpVal = levelConfig.bossHp || 150;
           if (gameMode === 'endless') hpVal = 150 + endlessWave * 60;
           if (gameMode === 'coop') hpVal = Math.floor(hpVal * 1.6);
+          if (gameMode === 'coop_raid') hpVal=raidState.bossMaxHp;
           const bossSize = (BOSS_SIZES[bossNum] || 75) * S;
           const isTut = (bossNum === 5 && gameMode === 'normal');
           monsters.push({
@@ -2761,6 +2768,8 @@ function spawnFloatingText(x, y, text, color) {
 }
 function createBurstParticles3D(x, y, color, count = 20) {
   const S = GAME_SCALE;
+  window.PBVisuals?.burst(x,y,color,count);
+  if(mpActive && mpRole==='host' && mpEffectQueue.length<35)mpEffectQueue.push({type:'burst',x:x/(VIRTUAL_WIDTH||1),y:y/(VIRTUAL_HEIGHT||1),color,count:Math.min(count,24)});
   for (let i = 0; i < count; i++) {
     particles.push({ x, y, vx: (Math.random() - 0.5) * 14 * S, vy: (Math.random() - 0.5) * 14 * S, size: (Math.random() * 7 + 3) * S, life: 1.0, color, spin: (Math.random() - 0.5) * 0.4, rot: 0, star: Math.random() < 0.35 });
   }
@@ -2784,7 +2793,7 @@ function showKillStreak(title, count) {
   setTimeout(() => ov.classList.add('hidden'), 1300);
 }
 function checkLevelObjectives() {
-  if (gameMode === 'coop' && mpActive && mpRole !== 'host') return;
+  if (mpActive && mpRole !== 'host') return;
   if (gameMode === 'endless') {
     if (endlessKillsThisWave >= ENDLESS_KILLS_PER_WAVE && monsters.length === 0) {
       if (!levelClearPending) {
@@ -2813,7 +2822,7 @@ function checkLevelObjectives() {
     // Solo/Co-op Raid: hitung minion dulu, lalu boss
     if (raidState.phase === 1) {
       if (levelKills >= 30 && monsters.length === 0) {
-        raidState.phase = 2;
+        raidState.phase = 2; bossPhase='boss';
         nextBossSpawnTime = Date.now() + 2000;
         // Banner boss muncul
         const b = document.getElementById('level-intro');
@@ -4035,6 +4044,7 @@ function gameLoop() {
       let total = 0;
       for (let i = monsters.length - 1; i >= 0; i--) {
         const m = monsters[i];
+        if(m.type.startsWith('boss')){m.hp=Math.max(1,m.hp-Math.ceil(m.maxHp*.08));createBurstParticles3D(m.x,m.y,m.color,20);continue;}
         createBurstParticles3D(m.x, m.y, m.color, 25);
         total += (ENEMY_SCORE_TABLE[m.type] || 150) * combo;
         levelKills++; PLAYER_STATS.totalKills++;
@@ -4287,8 +4297,8 @@ function gameLoop() {
       const dg = Math.hypot(mpGuestX - bb.x, heroPlayerY - bb.y);
       if (dg < 30 * S) {
         bossBullets.splice(i, 1);
-        mpGuestHP--;
-        if (mpGuestHP <= 0) mpHandleGuestDeath();
+        if(!isShieldActive){mpGuestHP--;
+        if (mpGuestHP <= 0) mpHandleGuestDeath();}
         continue;
       }
     }
@@ -4661,10 +4671,12 @@ function gameLoopGuest() {
     mpGuestX = playerX;
   } else if (!isGuestMoving) {
     // Hanya lerp ketika IDLE — tarik pelan-pelan ke posisi host-authoritative
-    const gdx = mpGuestX - playerX;
+    const gdx = (mpGuestAuthorityX ?? playerX) - playerX;
     if (Math.abs(gdx) > 2) playerX += gdx * 0.15; // lerp kecil
-    else playerX = mpGuestX;
+    else playerX = mpGuestAuthorityX ?? playerX;
   }
+  if (mpGuestAuthorityX !== null && isGuestMoving) { const drift=mpGuestAuthorityX-playerX; if(Math.abs(drift)>W*0.12) playerX+=drift*0.12; }
+  mpRemoteX += (mpRemoteTargetX-mpRemoteX)*0.24;
   if (mpRemoteAlive !== false && !mpRemoteHostSpectator) {
     const hostX = mpRemoteX;
     ctx.save();
@@ -4686,6 +4698,7 @@ function gameLoopGuest() {
 
   drawRemoteMonsters(ctx, W, H, S, heroPlayerY);
   drawRemoteBullets(ctx, S);
+  for(const b of mpRemoteEnemyBullets){b.x+=(b.tx-b.x)*.4;b.y+=(b.ty-b.y)*.4;ctx.beginPath();ctx.arc(b.x,b.y,8*S,0,Math.PI*2);ctx.fillStyle='#ff4757';ctx.fill();ctx.strokeStyle='#ffd700';ctx.lineWidth=2;ctx.stroke();}
 
   if (localPlayerActive) {
     ctx.save();
@@ -4841,7 +4854,7 @@ function handlePlayerHit() {
   updateLivesDisplay();
 
   if (lives <= 0) {
-    if (mpActive && gameMode === 'coop') startSelfSpectatorMode('lives-zero');
+    if (mpActive && ['coop','coop_raid'].includes(gameMode)) startSelfSpectatorMode('lives-zero');
     else offerReviveOrFail();
   }
 }
@@ -4891,7 +4904,7 @@ function onLevelCleared() {
 function onLevelFailed(reason) {
   if (gameMode === 'endless') { finalizeEndless(); return; }
   if (gameMode === 'daily') { finalizeDaily(false); return; }
-  if (gameMode === 'coop') { mpEndGame(false, reason); return; }
+  if (mpActive && ['coop','coop_raid'].includes(gameMode)) { mpEndGame(false, reason); return; }
   levelFailed(reason);
 }
 async function levelComplete() {
@@ -4960,7 +4973,7 @@ function levelFailed(reasonTitle) {
 function finalizeFail() {
   if (gameMode === 'endless') { finalizeEndless(); return; }
   if (gameMode === 'daily') { finalizeDaily(false); return; }
-  if (gameMode === 'coop') { mpEndGame(false, "NYAWA HABIS"); return; }
+  if (mpActive && ['coop','coop_raid'].includes(gameMode)) { mpEndGame(false, "NYAWA HABIS"); return; }
   levelFailed("GAME OVER - NYAWA HABIS");
 }
 
@@ -4985,7 +4998,7 @@ function startEndless() {
   reviveUsedThisRun = false;
   endlessWave = 1; endlessKillsThisWave = 0;
   currentTheme = LEVEL_THEMES[0]; applyThemeToDocument(currentTheme); recolorStars();
-  resetLevelState(); updateHUDValues(); updateLivesDisplay();
+  resetLevelState(); mpRemoteMonsters=[];mpRemoteBullets=[];mpRemoteEnemyBullets=[]; playerX=playerTargetX=VIRTUAL_WIDTH*(mpRole==='host'?.25:.75); updateHUDValues(); updateLivesDisplay();
   document.getElementById('screen-main-menu').classList.add('hidden');
   document.getElementById('hud-overlay').classList.remove('hidden');
   resizeCanvas(); updateGameScale();
@@ -5089,7 +5102,7 @@ function startDaily() {
   reviveUsedThisRun = false;
   const fb = dailyBossSequence[0];
   currentTheme = getBossTheme(fb); applyThemeToDocument(currentTheme); recolorStars();
-  resetLevelState(); updateHUDValues(); updateLivesDisplay();
+  resetLevelState(); mpRemoteMonsters=[];mpRemoteBullets=[];mpRemoteEnemyBullets=[]; playerX=playerTargetX=VIRTUAL_WIDTH*(mpRole==='host'?.25:.75); updateHUDValues(); updateLivesDisplay();
   document.getElementById('screen-main-menu').classList.add('hidden');
   document.getElementById('hud-overlay').classList.remove('hidden');
   resizeCanvas(); updateGameScale();
@@ -5562,8 +5575,9 @@ function mpShowLobby(role, roomCode, mode) {
     if (guestStatusEl) { guestStatusEl.innerText = 'ONLINE'; guestStatusEl.className = 'mp-slot-status online'; }
     if (slotGuest) slotGuest.classList.add('occupied', 'ready');
   }
-  const startBtn = document.getElementById('btn-mp-start-game'); if (startBtn) startBtn.disabled = true;
-  mpSetStatus('mp-connect-status', 'Menunggu pemain lain...', 'info');
+  const startBtn = document.getElementById('btn-mp-start-game'); if (startBtn) { startBtn.disabled = true; startBtn.querySelector('span').textContent=role==='host'?'MULAI MISI':'MENUNGGU HOST'; }
+  if (MP.isConnected) mpRefreshLobby();
+  else mpSetStatus('mp-connect-status', 'Menunggu pemain lain...', 'info');
 }
 async function mpCreateRoom() {
   if (typeof MP === 'undefined') { alert('Multiplayer belum siap. Coba refresh.'); return; }
@@ -5572,6 +5586,7 @@ async function mpCreateRoom() {
     const name = (input && input.value.trim()) || playerName || 'Host';
     playerName = name;
     const res = await MP.createRoom(mpSelectedMode, name);
+    raidModeMP = res && mpSelectedMode === 'raid';
     mpShowLobby('host', res.roomCode, mpSelectedMode);
   } catch (e) { alert('Gagal buat room: ' + (e.message || e)); console.error(e); }
 }
@@ -5579,15 +5594,17 @@ async function mpJoinRoom() {
   if (typeof MP === 'undefined') { alert('Multiplayer belum siap.'); return; }
   const input = document.getElementById('mp-code-input');
   const code = (input && input.value.trim().toUpperCase()) || '';
-  if (code.length !== 4) { mpSetStatus('mp-join-status', 'Kode harus 4 huruf', 'error'); return; }
+  if (code.length !== 4) { mpSetStatus('mp-join-status', 'Kode harus 4 karakter', 'error'); return; }
   mpSetStatus('mp-join-status', 'Menghubungkan...', 'info');
   try {
     const nameInput = document.getElementById('player-name-input');
     const name = (nameInput && nameInput.value.trim()) || playerName || 'Guest';
     playerName = name;
     const res = await MP.joinRoom(code, name);
+    raidModeMP = res.mode === 'raid';
     mpShowLobby('guest', code, res.mode);
-    mpSetStatus('mp-connect-status', 'Menunggu koneksi P2P...', 'info');
+    if (MP.isConnected) mpRefreshLobby();
+    else mpSetStatus('mp-connect-status', 'Menghubungkan ke Firebase...', 'info');
   } catch (e) { mpSetStatus('mp-join-status', e.message || 'Gagal join room', 'error'); console.error(e); }
 }
 async function mpStartGame() { if (!MP) return; try { await MP.setReady(true); await MP.startGame(); } catch(e) { console.error(e); } }
@@ -5598,21 +5615,30 @@ async function mpLeaveRoom() {
   document.getElementById('modal-mp-hub').classList.remove('hidden');
   mpSetStatus('mp-connect-status', '', 'hidden');
 }
+function mpRefreshLobby() {
+  const $ = id => document.getElementById(id);
+  const connected = MP.isConnected;
+  $('mp-host-name').textContent = MP.isHost ? playerName+' (Kamu)' : MP.remotePeerName || 'Host';
+  $('mp-guest-name').textContent = MP.isHost ? MP.remotePeerName || 'Menunggu teman...' : playerName+' (Kamu)';
+  $('mp-guest-status').textContent = connected ? 'ONLINE' : '—';
+  $('mp-guest-status').className = 'mp-slot-status'+(connected?' online':'');
+  $('mp-slot-guest').classList.toggle('occupied',connected);
+  $('btn-mp-start-game').disabled = !connected || !MP.isHost;
+  $('btn-mp-start-game').querySelector('span').textContent = MP.isHost?'MULAI MISI':'MENUNGGU HOST';
+  mpSetStatus('mp-connect-status',connected?'Kedua pemain terhubung. Siap berangkat!':'Menunggu teman... ',connected?'success':'info');
+}
 function mpSetupCallbacks() {
   if (typeof MP === 'undefined') return;
-  MP.onConnect((data) => {
-    mpSetStatus('mp-connect-status', '✅ Terhubung! ' + (data.peerName || ''), 'success');
-    const startBtn = document.getElementById('btn-mp-start-game');
-    if (startBtn && MP.isHost) startBtn.disabled = false;
-    const guestName = document.getElementById('mp-guest-name');
-    if (guestName && data.peerName) guestName.innerText = data.peerName;
-    const guestStatus = document.getElementById('mp-guest-status');
-    if (guestStatus) { guestStatus.innerText = 'ONLINE'; guestStatus.className = 'mp-slot-status online'; }
-    const slotGuest = document.getElementById('mp-slot-guest'); if (slotGuest) slotGuest.classList.add('occupied');
+  MP.onConnect(() => mpRefreshLobby());
+  MP.onDisconnect((reason) => {
+    const start = document.getElementById('btn-mp-start-game'); if(start) start.disabled=true;
+    mpSetStatus('mp-connect-status', reason || 'Pemain lain terputus', 'warning');
+    if (mpActive && isGameRunning) mpEndGame(false, reason || 'Pemain lain terputus');
   });
-  MP.onDisconnect((who) => {
-    mpSetStatus('mp-connect-status', '⚠️ Pemain lain terputus', 'warning');
-    if (isGameRunning && gameMode === 'coop') mpEndGame(false, 'Pemain lain terputus');
+  MP.onFinish((result) => {
+    if (!mpActive || MP.isHost) return;
+    score=result.score; levelKills=result.kills; currentLevelIndex=Math.max(0,result.level-1);
+    mpEndGame(result.win,result.reason);
   });
   MP.onError((msg) => mpSetStatus('mp-connect-status', '⚠️ ' + msg, 'error'));
   MP.onStatusChange((state) => {
@@ -5620,7 +5646,7 @@ function mpSetupCallbacks() {
       'idle': { text: 'Menunggu...', type: 'info' },
       'creating': { text: 'Membuat room...', type: 'info' },
       'waiting': { text: 'Menunggu pemain lain...', type: 'info' },
-      'connecting': { text: '🔄 Menghubungkan... (5-10 detik)', type: 'info' },
+      'connecting': { text: 'Menghubungkan ke Firebase...', type: 'info' },
       'connected': { text: '✅ Terhubung!', type: 'success' },
       'error': { text: '❌ Gagal terhubung. Coba lagi.', type: 'error' },
       'closed': { text: '⚠️ Koneksi terputus', type: 'warning' }
@@ -5646,7 +5672,7 @@ function mpSetupCallbacks() {
       }
       return;
     }
-    if (input.respawn) {
+    if (input.respawn && mpRemoteGuestSpectator) {
       mpRemoteGuestSpectator = false;
       mpGuestHP = PLAYER_MAX_HIT_POINTS; mpGuestAlive = true;
       mpGuestX = VIRTUAL_WIDTH * 0.75; mpGuestTargetX = mpGuestX;
@@ -5654,26 +5680,27 @@ function mpSetupCallbacks() {
       spawnFloatingText(mpGuestX, VIRTUAL_HEIGHT - 70 * GAME_SCALE, 'PARTNER REVIVED!', '#39ff14');
       triggerScreenFlash(0.4);
     }
-    mpGuestInput = input;
-    if (input.heroType && input.heroType !== mpRemoteHeroType) mpRemoteHeroType = input.heroType;
+    if (input._action) { for (const k of ['skill1','skill2','skill3']) if(input[k]) mpGuestInput[k]=true; }
+    else Object.assign(mpGuestInput,input);
+    if (input.heroType && HERO_DATA[input.heroType]) mpRemoteHeroType = input.heroType;
   });
   MP.onState((state) => mpApplyHostState(state));
-  MP.onStart((data) => { mpActuallyStartCoop(); });
+  MP.onStart(() => { if(mpActive)return; sounds.init(); raidModeMP=MP.mode==='raid'; mpGuestAuthorityX=null; mpActuallyStartCoop(); });
   MP.onRemoteReady((ready) => console.log('🎯 [MP] Remote ready:', ready));
 }
 function mpHostSendState() {
   if (!mpActive || mpRole !== 'host') return;
-  if (!MP || !MP.isConnected) return;
+  if (!MP || !MP.canSendState()) return;
   const W = VIRTUAL_WIDTH || 1, H = VIRTUAL_HEIGHT || 1;
   const baseSize = Math.min(W, H);
-  const effectsToSend = mpEffectQueue.splice(0, mpEffectQueue.length);
+  const effectsToSend = mpEffectQueue.splice(0, mpEffectQueue.length).slice(-48);
   let comboIndicatorText = null;
   if (comboBoostLastNotified >= 10) comboIndicatorText = '🧲 AUTO MAGNET';
   else if (comboBoostLastNotified >= 5) comboIndicatorText = '⚡ FIRE RATE +20%';
   else if (comboBoostLastNotified >= 3) comboIndicatorText = '💰 COIN +50%';
   const state = {
     monsters: monsters.map(m => ({ 
-    xNorm: m.x/W, yNorm: m.y/H, 
+    id: mpEntityId(m), xNorm: m.x/W, yNorm: m.y/H, 
     hp: m.hp, maxHp: m.maxHp, type: m.type, 
     sizeNorm: m.size/baseSize, 
     color: m.color, 
@@ -5684,7 +5711,7 @@ function mpHostSendState() {
     speedNorm: (m.speed||0) / (GAME_SCALE||1)
   })),
   bullets: bullets.map(b => ({ 
-    xNorm: b.x/W, yNorm: b.y/H, 
+    id: mpEntityId(b), xNorm: b.x/W, yNorm: b.y/H, 
     vxNorm: b.vx/W, vyNorm: b.vy/H, 
     color: b.color, 
     sizeBase: (b.size || 0) / (GAME_SCALE || 1),
@@ -5693,6 +5720,8 @@ function mpHostSendState() {
     rot: b.rot || 0
   })),
   
+    enemyBullets:bossBullets.map(b=>({id:mpEntityId(b),x:b.x/W,y:b.y/H})),
+    raidPhase:gameMode==='coop_raid'?raidState.phase:0,
     hostXNorm: playerX/W,
     hostHeroType: currentActor,
     guestXNorm: mpGuestX/W,
@@ -5713,7 +5742,7 @@ function mpHostSendState() {
     effects: effectsToSend,
     comboIndicator: { text: comboIndicatorText, active: comboBoostLastNotified > 0 }
   };
-  MP.sendState(state);
+  if (!MP.sendState(state)) mpEffectQueue.unshift(...effectsToSend);
 }
 function mpApplyHostState(state) {
   if (!state) return;
@@ -5729,13 +5758,13 @@ function mpApplyHostState(state) {
   // ============================================================
   // v24.0.6 FINAL: INTERPOLASI MONSTER
   // ============================================================
-  const oldMonsters = mpRemoteMonsters || [];
+  const oldMonsters = new Map((mpRemoteMonsters || []).map(m=>[m.id,m]));
   mpRemoteMonsters = state.monsters.map((m, i) => {
-    const old = oldMonsters[i];
+    const old = oldMonsters.get(m.id);
     const sameMonster = old && old.type === m.type && old.maxHp === m.maxHp;
     const tx = m.xNorm * W, ty = m.yNorm * H;
     return {
-      x: sameMonster ? old.x : tx,
+      id:m.id, x: sameMonster ? old.x : tx,
       y: sameMonster ? old.y : ty,
       targetX: tx, targetY: ty,
       hp: m.hp, maxHp: m.maxHp, type: m.type,
@@ -5753,16 +5782,16 @@ function mpApplyHostState(state) {
   // ============================================================
   // v24.0.6 FINAL: INTERPOLASI BULLET (HANYA SATU oldBullets!)
   // ============================================================
-  const oldBullets = mpRemoteBullets || [];
+  const oldBullets = new Map((mpRemoteBullets || []).map(b=>[b.id,b]));
   mpRemoteBullets = (state.bullets || []).map((b, i) => {
-    const oldB = oldBullets[i];
+    const oldB = oldBullets.get(b.id);
     const tx = b.xNorm * W;
     const ty = b.yNorm * H;
     const sz = (b.sizeBase !== undefined)
       ? b.sizeBase * GAME_SCALE
       : (b.sizeNorm || 0.01) * baseSize;
     return {
-      x: oldB ? oldB.x : tx,
+      id:b.id, x: oldB ? oldB.x : tx,
       y: oldB ? oldB.y : ty,
       targetX: tx, targetY: ty,
       vxNorm: b.vxNorm, vyNorm: b.vyNorm,
@@ -5773,9 +5802,12 @@ function mpApplyHostState(state) {
       rot: oldB ? (oldB.rot || 0) : (b.rot || 0)
     };
   });
-  if (state.hostXNorm !== undefined) mpRemoteX = state.hostXNorm * W;
+  const prevEnemy=new Map(mpRemoteEnemyBullets.map(b=>[b.id,b]));
+  mpRemoteEnemyBullets=(state.enemyBullets||[]).map(b=>({id:b.id,x:prevEnemy.get(b.id)?.x??b.x*W,y:prevEnemy.get(b.id)?.y??b.y*H,tx:b.x*W,ty:b.y*H}));
+  if(state.raidPhase && gameMode==='coop_raid')raidState.phase=state.raidPhase;
+  if (state.hostXNorm !== undefined) mpRemoteTargetX = state.hostXNorm * W;
   if (state.hostHeroType) mpRemoteHeroType = state.hostHeroType;
-  if (state.guestXNorm !== undefined) mpGuestX = state.guestXNorm * W;
+  if (state.guestXNorm !== undefined) mpGuestAuthorityX = state.guestXNorm * W;
   if (state.guestHP !== undefined) { mpGuestHP = state.guestHP; if (mpRole === 'guest' && !mpSpectatorMode) playerHitPoints = state.guestHP; }
   if (state.guestScore !== undefined) mpGuestScore = state.guestScore;
   if (state.guestCombo !== undefined) mpGuestCombo = state.guestCombo;
@@ -5813,7 +5845,7 @@ function mpApplyHostState(state) {
         screenFlash = Math.min(1, eff.intensity || 0.5);
         const fl = document.getElementById('screen-flash-overlay');
         if (fl) { fl.style.opacity = String(screenFlash); setTimeout(() => { if (fl) fl.style.opacity = '0'; }, 80); }
-      } else if (eff.type === 'hitstop') hitStopFrames = Math.max(hitStopFrames, eff.frames || 3);
+      } else if (eff.type === 'burst') { window.PBVisuals?.burst(eff.x*W,eff.y*H,eff.color,eff.count); } else if (eff.type === 'hitstop') hitStopFrames = Math.max(hitStopFrames, eff.frames || 3);
     });
   }
   if (state.comboIndicator && state.comboIndicator.active && state.comboIndicator.text) {
@@ -5855,9 +5887,7 @@ function mpGuestHideIntro() {
 }
 function mpSendGuestSkill(skillNum) {
   if (!mpActive || mpRole !== 'guest') return;
-  if (skillNum === 1) mpGuestInput.skill1 = true;
-  if (skillNum === 2) mpGuestInput.skill2 = true;
-  if (skillNum === 3) mpGuestInput.skill3 = true;
+  MP.sendAction('skill' + skillNum);
 }
 function mpHandleGuestDeath() {
   mpGuestLives--;
@@ -5881,6 +5911,8 @@ function mpEndGame(win, reason) {
   levelClearPending = false;
   const wasRole = mpRole;
   mpActive = false;
+  raidModeMP = false;
+  if(gameMode==='coop_raid')raidState.active=false;
   const $ = id => document.getElementById(id);
   const rt = $('result-title'); if (rt) rt.innerText = win ? 'CO-OP SELESAI!' : 'PERMAINAN BERAKHIR';
   const rpn = $('result-player-name'); if (rpn) rpn.innerText = playerName + (mpRemoteName ? ' + ' + mpRemoteName : '');
@@ -5899,7 +5931,7 @@ function mpEndGame(win, reason) {
   const retryBtn = $('btn-retry-level'); if (retryBtn) retryBtn.classList.remove('hidden');
   const certBtn = $('btn-view-certificate'); if (certBtn) certBtn.classList.add('hidden');
   const modal = $('modal-result'); if (modal) modal.classList.remove('hidden');
-  try { MP.leaveRoom(); } catch(e) {}
+  if(wasRole==='host' && MP.isConnected) { const code=MP.roomCode; MP.finish(win,reason,{score,kills:levelKills,level:currentLevelIndex+1}).catch(console.warn).finally(()=>setTimeout(()=>{if(MP.roomCode===code)MP.leaveRoom();},1500)); } else MP.leaveRoom();
   if (win && wasRole === 'host') {
     saveCoopScoreToGlobalLeaderboard(playerName, mpRemoteName || 'Guest', score, currentLevelIndex + 1);
     PLAYER_STATS.coopWins++;
@@ -5935,7 +5967,7 @@ function mpActuallyStartCoop() {
   hideRemotePauseOverlay();
   if (mpRole === 'host') { playerX = VIRTUAL_WIDTH * 0.25; playerTargetX = playerX; }
   else { playerX = VIRTUAL_WIDTH * 0.75; playerTargetX = playerX; }
-  resetLevelState(); updateHUDValues(); updateLivesDisplay();
+  resetLevelState(); mpRemoteMonsters=[];mpRemoteBullets=[];mpRemoteEnemyBullets=[]; playerX=playerTargetX=VIRTUAL_WIDTH*(mpRole==='host'?.25:.75); updateHUDValues(); updateLivesDisplay();
   playerLoadout = ['freeze', 'bomb'];
   freezeCharges = upgradeFreeze; shieldCharges = upgradeShield; bombCharges = upgradeBomb;
   updateSkillButtonsUI();
@@ -5971,7 +6003,7 @@ function mpActuallyStartCoop() {
         setTimeout(() => banner.classList.add('hidden'), 500);
         mpFlow.phase = 'playing';
         mpFlow.phaseStartedAt = Date.now();
-        startSpawnLoop(); mpStartHostSyncLoop();
+        if(mpActive && isGameRunning && mpRole==='host'){startSpawnLoop(); mpStartHostSyncLoop();}
       }, 1200);
     }
   }
@@ -5981,7 +6013,7 @@ function mpActuallyStartCoop() {
 }
 function mpStartHostSyncLoop() {
   if (mpSyncTimer) clearInterval(mpSyncTimer);
-  mpSyncTimer = setInterval(() => { if (!mpActive || mpRole !== 'host' || !isGameRunning) return; mpHostSendState(); }, 33);
+  mpSyncTimer = setInterval(() => { if (!mpActive || mpRole !== 'host' || !isGameRunning) return; mpHostSendState(); }, 85);
 }
 function mpStopHostSyncLoop() { if (mpSyncTimer) { clearInterval(mpSyncTimer); mpSyncTimer = null; } }
 
@@ -10193,7 +10225,8 @@ async function raidCreateRoom() {
     const startBtn = document.getElementById('btn-mp-start-game');
     if (startBtn) startBtn.disabled = true;
 
-    mpSetStatus('mp-connect-status', 'Menunggu pemain lain join...', 'info');
+    if (MP.isConnected) mpRefreshLobby();
+  else mpSetStatus('mp-connect-status', 'Menunggu pemain lain...', 'info');
   } catch(e) {
     alert('Gagal buat raid room: ' + (e.message || e));
     console.error(e);
@@ -10219,7 +10252,7 @@ async function raidJoinRoom() {
   const input = document.getElementById('raid-code-input');
   const code = (input && input.value.trim().toUpperCase()) || '';
   if (code.length !== 4) {
-    raidSetStatus('raid-join-status', 'Kode harus 4 huruf', 'error');
+    raidSetStatus('raid-join-status', 'Kode harus 4 karakter', 'error');
     return;
   }
   raidSetStatus('raid-join-status', 'Menghubungkan...', 'info');
@@ -10229,7 +10262,7 @@ async function raidJoinRoom() {
     const name = (nameInput && nameInput.value.trim()) || playerName || 'Guest';
     playerName = name;
 
-    const res = await MP.joinRoom(code, name);
+    const res = await MP.joinRoom(code, name, 'raid');
     raidModeMP = true;
 
     // Tutup modal join
@@ -10267,7 +10300,8 @@ async function raidJoinRoom() {
     const startBtn = document.getElementById('btn-mp-start-game');
     if (startBtn) startBtn.disabled = true;
 
-    mpSetStatus('mp-connect-status', 'Menunggu koneksi P2P...', 'info');
+    if (MP.isConnected) mpRefreshLobby();
+    else mpSetStatus('mp-connect-status', 'Menghubungkan ke Firebase...', 'info');
   } catch(e) {
     raidSetStatus('raid-join-status', e.message || 'Gagal join raid', 'error');
     console.error(e);
@@ -10357,11 +10391,11 @@ function mpActuallyStartRaidCoop() {
   mpGuestInput = { left:false, right:false, moveX:0, shoot:false, skill1:false, skill2:false, skill3:false, heroType:'robot', respawn:false, pause:false, resume:false };
   mpGuestX = VIRTUAL_WIDTH * 0.75;
   mpGuestTargetX = mpGuestX;
-  mpGuestHP = 10;
+  mpGuestHP = PLAYER_MAX_HIT_POINTS;
   mpGuestScore = 0;
   mpGuestCombo = 1;
   mpGuestAlive = true;
-  mpRemoteX = VIRTUAL_WIDTH * 0.25;
+  mpRemoteX = VIRTUAL_WIDTH * 0.25; mpRemoteTargetX=mpRemoteX;
   mpRemoteName = MP.remotePeerName || 'Teman';
   mpRemoteHeroType = 'robot';
   mpEffectQueue = [];
@@ -10412,6 +10446,7 @@ if (hud) hud.classList.remove('hidden');
 resizeCanvas();
 updateGameScale();
 resetLevelState();
+mpRemoteMonsters=[];mpRemoteBullets=[];mpRemoteEnemyBullets=[];playerX=playerTargetX=VIRTUAL_WIDTH*(mpRole==='host'?.25:.75);mpRemoteTargetX=mpRemoteX=VIRTUAL_WIDTH*.25;mpGuestX=mpGuestTargetX=VIRTUAL_WIDTH*.75;
 
 // Set game running
 isGameRunning = true;
@@ -10435,7 +10470,7 @@ levelStartTime = Date.now();
     setTimeout(() => {
       banner.classList.add('fade-out');
       setTimeout(() => banner.classList.add('hidden'), 500);
-      if (mpRole === 'host') {
+      if (mpActive && isGameRunning && mpRole === 'host') {
         startSpawnLoop();
         mpStartHostSyncLoop();
       }

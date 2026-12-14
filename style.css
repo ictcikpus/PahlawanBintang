@@ -3868,3 +3868,41 @@ kbd{display:inline-block;padding:2px 6px;border-radius:4px;background:rgba(255,2
   0%   { transform: scale(.3); opacity: 1; }
   100% { transform: scale(2);  opacity: 0; }
 }
+
+/* v25 — Galaxy interface / multiplayer, without touching controls */
+#pb-vfx{position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:block}
+#pb-vfx[hidden],#pb-team-status[hidden]{display:none!important}
+#pb-vfx.pb-menu-vfx{position:absolute;z-index:3;opacity:.7}
+#screen-main-menu .menu-container{max-width:510px!important;gap:10px!important;padding-inline:18px!important;scrollbar-width:thin}
+#screen-main-menu .title-line{letter-spacing:.035em!important;text-shadow:none!important}
+#screen-main-menu .mode-card,#screen-main-menu .feature-card{border-radius:12px!important;box-shadow:none!important;background:rgba(13,24,43,.88)!important;border:1px solid rgba(155,183,224,.18)!important}
+#screen-main-menu .btn-main,#screen-main-menu .btn-alt{border-radius:12px!important;box-shadow:none!important}
+#screen-main-menu .btn-alt{background:#142641!important;border:1px solid #406b9f!important}
+#screen-main-menu .btn-main-bg{background:linear-gradient(115deg,#2563eb,#3f79e8)!important}
+#screen-main-menu .btn-main-content{color:#fff!important}
+#screen-main-menu .btn-alt-badge{background:#263e60!important;color:#d4e6ff!important}
+#screen-main-menu .cosmic-bg .shooting-stars,#screen-main-menu .cosmic-bg .floating-particles{opacity:.28!important}
+#modal-mp-hub,#modal-mp-join,#modal-mp-lobby,#modal-raid-join{background:rgba(5,10,20,.83)!important;backdrop-filter:blur(8px);padding:16px!important;overflow:auto}
+#modal-mp-hub .modal-box,#modal-mp-join .modal-box,#modal-mp-lobby .modal-box,#modal-raid-join .modal-box{width:min(100%,440px)!important;max-height:calc(100dvh - 32px);overflow:auto;border-radius:20px!important;background:#101c30!important;border:1px solid #334866!important;box-shadow:0 18px 60px #0007!important;padding:clamp(16px,4vw,24px)!important;text-align:left!important}
+#modal-mp-hub h2,#modal-mp-join h2,#modal-mp-lobby h2,#modal-raid-join h2{font:700 22px/1.25 system-ui,sans-serif!important;letter-spacing:0!important;color:#f1f5ff!important;text-align:left!important;text-shadow:none!important;margin-bottom:10px!important}
+#modal-mp-hub .mp-subtitle,#modal-mp-join .mp-subtitle,.pb-lobby-hint{font:400 13px/1.5 system-ui,sans-serif!important;color:#a6b8d1!important;text-align:left!important;margin:6px 0 14px!important}
+#modal-mp-hub button,#modal-mp-join button,#modal-mp-lobby button,#modal-raid-join button{font-family:system-ui,sans-serif!important;letter-spacing:0!important;box-shadow:none!important;border-radius:10px!important;min-height:44px}
+#modal-mp-hub .btn-primary,#modal-mp-join .btn-primary,#modal-mp-lobby .btn-primary,#modal-raid-join .btn-primary{background:#316ce1!important;color:white!important;border:1px solid #6896f3!important;text-shadow:none!important}
+#modal-mp-hub .btn-secondary,#modal-mp-join .btn-secondary{background:#1c2b44!important;color:#e3ebf8!important;border:1px solid #3a506e!important}
+#modal-mp-lobby .btn-danger{background:transparent!important;color:#f0a6ab!important;border:1px solid #69444f!important}
+#modal-mp-lobby .btn-primary:disabled{opacity:.45!important;cursor:not-allowed}
+.mp-mode-select{padding:12px 0!important;margin:0!important;background:none!important;border:0!important}
+.mp-mode-buttons{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+.mp-mode-btn{background:#192842!important;border:1px solid #344969!important;color:#b9c8de!important;white-space:normal}
+.mp-mode-btn.active{background:#213d68!important;border-color:#79a7ff!important;color:#fff!important}
+.mp-room-code-display{position:relative;background:#0a1425!important;border:1px dashed #4c6a91!important;border-radius:12px!important;padding:13px!important;text-align:center}
+.mp-room-code{font:700 clamp(28px,8vw,40px)/1.2 ui-monospace,monospace!important;color:#eef5ff!important;text-shadow:none!important;letter-spacing:.18em!important}
+.mp-code-input{font-family:ui-monospace,monospace!important;box-shadow:none!important;border-radius:10px!important;background:#0a1425!important}
+.mp-player-slot{border-radius:12px!important;background:#14243b!important;border:1px solid #314761!important;box-shadow:none!important}
+.mp-slot-avatar{font:700 13px system-ui,sans-serif!important;background:#29456d!important;color:#d9e9ff!important;border-radius:10px!important}
+.mp-slot-name{font:600 14px system-ui,sans-serif!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.mp-slot-role,.mp-slot-status,.mp-status,.mp-mode-label,.mp-mode-indicator{font-family:system-ui,sans-serif!important;letter-spacing:0!important}
+#pb-team-status{position:absolute;top:calc(env(safe-area-inset-top,0px) + 54px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:80vw;padding:5px 9px;border-radius:7px;background:#0c1727df;border:1px solid #385571;color:#e5f1ff;font:600 10px/1.2 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+#pb-team-status [data-peer]{max-width:43vw;overflow:hidden;text-overflow:ellipsis}#pb-team-status [data-link]{color:#8ec4e9;font-weight:400}
+@media(max-height:500px){#screen-main-menu .menu-container{gap:5px!important;padding-block:8px!important}#pb-team-status{top:calc(env(safe-area-inset-top,0px) + 46px);font-size:9px} }
+@media(prefers-reduced-motion:reduce){#screen-main-menu .cosmic-bg *,#modal-mp-lobby *,#modal-mp-hub *{animation:none!important}}

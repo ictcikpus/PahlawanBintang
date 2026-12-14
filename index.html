@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./style.css?v=24.0.0"/>
+<link rel="stylesheet" href="./style.css?v=25.0.0"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;height:100vh;height:100dvh;overflow:hidden;background:#02030e;color:#e6eefc;font-family:system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none;overscroll-behavior:none;touch-action:manipulation}
@@ -647,6 +647,7 @@ canvas{display:block}
       <button id="btn-pause" class="btn-pause" aria-label="Pause" type="button"><svg class="ico" viewBox="0 0 24 24"><use href="#i-pause"/></svg></button>
     </div>
   </div>
+  <div id="pb-team-status" hidden><span data-peer>Partner</span><span data-link>Terhubung</span></div>
   <div id="hud-combo-pill" class="hidden"><span id="hud-combo-text">2x COMBO</span></div>
   <div class="hud-bottom">
     <div class="ctrl-cluster ctrl-left">
@@ -989,12 +990,12 @@ canvas{display:block}
 <div id="modal-mp-hub" class="modal hidden">
   <div class="modal-box">
     <h2><svg class="ico-lg"><use href="#i-users"/></svg> MAIN BARENG TEMAN</h2>
-    <p class="mp-subtitle">Co-op 2 pemain · Gratis tanpa server</p>
-    <button id="btn-mp-create" class="btn-primary big mp-btn" type="button"><svg class="ico"><use href="#i-play"/></svg><span>BUAT ROOM (HOST)</span></button>
-    <button id="btn-mp-join" class="btn-secondary mp-btn" type="button"><svg class="ico"><use href="#i-wifi"/></svg><span>MASUK ROOM (GUEST)</span></button>
+    <p class="mp-subtitle">Satu tim, satu misi. Bermain bersama secara online.</p>
+    <button id="btn-mp-create" class="btn-primary big mp-btn" type="button"><svg class="ico"><use href="#i-play"/></svg><span>Buat room</span></button>
+    <button id="btn-mp-join" class="btn-secondary mp-btn" type="button"><svg class="ico"><use href="#i-wifi"/></svg><span>Gabung dengan kode</span></button>
     <div class="mp-mode-select">
-      <div class="mp-mode-label">MODE PERMAINAN:</div>
-      <div class="mp-mode-buttons"><button id="mp-mode-coop" class="mp-mode-btn active" data-mode="coop" type="button">🤝 CO-OP</button></div>
+      <div class="mp-mode-label">Pilih misi</div>
+      <div class="mp-mode-buttons"><button id="mp-mode-coop" class="mp-mode-btn active" data-mode="coop" type="button">Co-op klasik</button><button id="mp-mode-raid" class="mp-mode-btn" data-mode="raid" type="button">Boss raid</button></div>
     </div>
     <button id="btn-mp-close-hub" class="btn-secondary" type="button">TUTUP</button>
   </div>
@@ -1003,7 +1004,7 @@ canvas{display:block}
 <div id="modal-mp-join" class="modal hidden">
   <div class="modal-box">
     <h2>MASUK ROOM</h2>
-    <p class="mp-subtitle">Masukkan kode 4 huruf dari temanmu</p>
+    <p class="mp-subtitle">Masukkan 4 karakter kode dari temanmu</p>
     <div class="mp-code-input-wrap"><input id="mp-code-input" class="mp-code-input" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false"/></div>
     <div id="mp-join-status" class="mp-status mp-status-hidden"></div>
     <button id="btn-mp-do-join" class="btn-primary big" type="button"><svg class="ico"><use href="#i-wifi"/></svg><span>GABUNG</span></button>
@@ -1017,12 +1018,13 @@ canvas{display:block}
     <div class="mp-room-code-display">
       <div class="mp-room-code-label">KODE ROOM</div>
       <div class="mp-room-code" id="mp-room-code">----</div>
-      <button id="btn-mp-copy-code" class="mp-copy-btn" type="button"><svg viewBox="0 0 24 24"><use href="#i-copy"/></svg></button>
+      <button id="btn-mp-copy-code" class="mp-copy-btn" type="button" aria-label="Salin kode room" title="Salin kode room"><svg viewBox="0 0 24 24"><use href="#i-copy"/></svg></button>
     </div>
     <div class="mp-players-list">
-      <div class="mp-player-slot" id="mp-slot-host"><div class="mp-slot-avatar">🎮</div><div class="mp-slot-info"><div class="mp-slot-name" id="mp-host-name">Menunggu...</div><div class="mp-slot-role">HOST</div></div><div class="mp-slot-status" id="mp-host-status">—</div></div>
-      <div class="mp-player-slot" id="mp-slot-guest"><div class="mp-slot-avatar">🎯</div><div class="mp-slot-info"><div class="mp-slot-name" id="mp-guest-name">Menunggu...</div><div class="mp-slot-role">GUEST</div></div><div class="mp-slot-status" id="mp-guest-status">—</div></div>
+      <div class="mp-player-slot" id="mp-slot-host"><div class="mp-slot-avatar">01</div><div class="mp-slot-info"><div class="mp-slot-name" id="mp-host-name">Menunggu...</div><div class="mp-slot-role">HOST</div></div><div class="mp-slot-status" id="mp-host-status">—</div></div>
+      <div class="mp-player-slot" id="mp-slot-guest"><div class="mp-slot-avatar">02</div><div class="mp-slot-info"><div class="mp-slot-name" id="mp-guest-name">Menunggu...</div><div class="mp-slot-role">GUEST</div></div><div class="mp-slot-status" id="mp-guest-status">—</div></div>
     </div>
+    <p class="pb-lobby-hint">Bagikan kode kepada teman. Host memulai misi setelah keduanya terhubung.</p>
     <div class="mp-mode-indicator"><span>MODE:</span> <strong id="mp-lobby-mode">CO-OP</strong></div>
     <div id="mp-connect-status" class="mp-status mp-status-hidden"></div>
     <button id="btn-mp-start-game" class="btn-primary big" type="button" disabled><svg class="ico"><use href="#i-play"/></svg><span>MULAI PERMAINAN</span></button>
@@ -1310,7 +1312,7 @@ canvas{display:block}
 <div id="modal-raid-join" class="modal hidden">
   <div class="modal-box">
     <h2>GABUNG RAID ROOM</h2>
-    <p class="mp-subtitle">Masukkan kode 4 huruf dari Host</p>
+    <p class="mp-subtitle">Masukkan 4 karakter kode dari host</p>
     <div class="mp-code-input-wrap">
       <input id="raid-code-input" class="mp-code-input" type="text" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" spellcheck="false"/>
     </div>
@@ -1496,7 +1498,9 @@ canvas{display:block}
   
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="./multiplayer.js?v=24.0"></script>
-<script src="./game.js?v=24.0.0"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="./multiplayer.js?v=25.0.0"></script>
+<script src="./game.js?v=25.0.0"></script>
+<script src="./visuals.js?v=25.0.0" defer></script>
 </body>
 </html>
